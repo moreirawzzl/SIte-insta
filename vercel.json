@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/index.ts": { "maxDuration": 60 },
+    "api/worker.ts": { "maxDuration": 60, "experimentalTriggers": [{ "type": "schedule/v1beta" }] }
+  },
+  "schedules": { "paneleiro-worker": { "schedule": "*/15 * * * *", "timezone": "America/Sao_Paulo", "jitter": 15, "function": "api/worker" } }
+}
