@@ -1,6 +1,15 @@
 import 'dotenv/config';
 const env=(key:string,fallback='')=>process.env[key]??fallback;
 const port=Number(env('PORT','3000')), productionHost=env('VERCEL_PROJECT_PRODUCTION_URL');
+const pgHost=env('POSTGRES_POOLER_HOST')||env('POSTGRES_HOST');
+const pgUser=env('POSTGRES_USER');
+const pgPassword=env('POSTGRES_PASSWORD');
+const pgDatabase=env('POSTGRES_DATABASE','postgres');
+const pgPort=env('POSTGRES_PORT',env('POSTGRES_POOLER_HOST')?'6543':'5432');
+const pgAuthority=pgHost?(pgHost.includes(':')?pgHost:`${pgHost}:${pgPort}`):'';
+const assembledDatabaseUrl=pgAuthority&&pgUser&&pgPassword
+  ? `postgresql://${encodeURIComponent(pgUser)}:${encodeURIComponent(pgPassword)}@${pgAuthority}/${encodeURIComponent(pgDatabase)}?sslmode=require`
+  : '';
 export const config={
   port:Number.isFinite(port)?port:3000,
   production:env('NODE_ENV')==='production',
@@ -13,18 +22,17 @@ export const config={
   sessionSecret:env('SESSION_SECRET','dev-session-secret'),
   tokenKey:env('TOKEN_ENC_KEY','dev-token-key'),
   cronSecret:env('CRON_SECRET'),
-  databaseUrl:env('DATABASE_URL')||env('POSTGRES_URL'),
+  databaseUrl:env('DATABASE_URL')||env('POSTGRES_URL')||assembledDatabaseUrl,
   pgliteDir:env('PGLITE_DIR','data/pglite'),
   supabaseUrl:env('SUPABASE_URL').replace(/\/$/,''),
-  supabaseKey:env('SUPABASE_SERVICE_ROLE_KEY'),
+  supabaseKey:env('SUPABASE_SERVICE_ROLE_KEY')||env('SUPABASE_SECRET_KEY'),
   supabaseBucket:env('SUPABASE_BUCKET','audios'),
   localAudioDir:env('UPLOAD_DIR','data/audios'),
   dryRun:env('META_DRY_RUN')==='1'&&env('NODE_ENV')!=='production'
 };
 export function checkConfig():string[]{
   const problems:string[]=[];
-  if(!config.databaseUrl&&config.production)problems.push('DATABASE_URL / POSTGRES_URL não definida.');
-  if(config.production&&(!config.supabaseUrl||!config.supabaseKey))problems.push('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY não definidos.');
+  if(!config.databaseUrl&&config.production)problems.push('Configure POSTGRES_PASSWORD (ou DATABASE_URL) para conectar ao banco.');
   if(!config.baseUrl.startsWith('https://')&&config.production)problems.push('PUBLIC_BASE_URL deve ser HTTPS.');
   if(config.production&&!config.cronSecret)problems.push('CRON_SECRET não definido.');
   if(config.production&&config.dryRun)problems.push('META_DRY_RUN não pode estar ativo.');
@@ -35,6 +43,6 @@ export function checkConfig():string[]{
     ['WEBHOOK_VERIFY_TOKEN',config.verifyToken,'troque-este-token']
   ];
   for(const [name,value,fallback] of weak)if(value===fallback||value.length<24||/COLOQUE|DEFINA|TROQUE|SEU[_-]?/i.test(value))problems.push(`${name} está ausente, fraco ou contém placeholder.`);
-  if(config.production&&problems.length)throw new Error('Configuração inválida em produção:\n- '+problems.join('\n- '));
+  if(config.production&&problems.length)throw new Error('Configuração inválida em produção:\\n- '+problems.join('\\n- '));
   return problems;
 }
