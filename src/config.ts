@@ -42,7 +42,7 @@ export function checkConfig():string[]{
     ['TOKEN_ENC_KEY',config.tokenKey,'dev-token-key'],
     ['WEBHOOK_VERIFY_TOKEN',config.verifyToken,'troque-este-token']
   ];
-  for(const [name,value,fallback] of weak)if(value===fallback||value.length<24||/COLOQUE|DEFINA|TROQUE|SEU[_-]?/i.test(value))problems.push(`${name} está ausente, fraco ou contém placeholder.`);
+  for(const [name,value,fallback] of weak){const minLength=name==='ADMIN_PASSWORD'?12:24;if(value===fallback||value.length<minLength||/COLOQUE|DEFINA|TROQUE|SEU[_-]?/i.test(value))problems.push(`${name} está ausente, fraco ou contém placeholder.`);}
   if(config.production&&problems.length)throw new Error('Configuração inválida em produção:\\n- '+problems.join('\\n- '));
   return problems;
 }
