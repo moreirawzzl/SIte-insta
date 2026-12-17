@@ -1,0 +1,6 @@
+export const DEFAULT_WEIGHTS={comment:10,keyword:20,conversation:25,reply:20,explicit:25};export type Weights=typeof DEFAULT_WEIGHTS;
+export const MANUAL_STATUSES=['muito_interessado','cliente','nao_interessado','atendimento_humano'];
+export const ALL_STATUSES=['novo_lead','interessado','muito_interessado','conversando','cliente','nao_interessado','atendimento_humano'];
+type LeadLike={comments_count:number;keyword_comments:number;conversations:number;replies:number;status:string};
+export function computeScore(l:LeadLike,w:Weights){let s=0;if(l.comments_count>0)s+=w.comment;if(l.keyword_comments>0)s+=w.keyword;if(l.conversations>0)s+=w.conversation;if(l.replies>0)s+=w.reply;if(l.status==='muito_interessado'||l.status==='cliente')s+=w.explicit;return Math.max(0,Math.min(100,s));}
+export function autoStatus(l:LeadLike){if(MANUAL_STATUSES.includes(l.status))return l.status;if(l.replies>0||l.conversations>0)return 'conversando';if(l.keyword_comments>0)return 'interessado';return 'novo_lead';}
