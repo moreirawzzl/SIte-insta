@@ -1,0 +1,2 @@
+import './helpers.js';import test from 'node:test';import assert from 'node:assert/strict';import {matchesAutomation} from '../src/matcher.js';
+test('automação escolhe palavras exatas e ignora termos bloqueados',()=>{assert.ok(matchesAutomation('Eu quero saber',['quero'],[]));assert.ok(!matchesAutomation('quero golpe',['quero'],['golpe']));});
