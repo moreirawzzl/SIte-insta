@@ -1,5 +1,7 @@
 import 'dotenv/config';
 const env=(key:string,fallback='')=>process.env[key]??fallback;
+const isPostgresUrl=(value:string)=>{try{const u=new URL(value);return (u.protocol==='postgres:'||u.protocol==='postgresql:')&&!!u.hostname&&!!u.username&&u.pathname.length>1;}catch{return false;}};
+const explicitDatabaseUrl=[env('DATABASE_URL'),env('POSTGRES_URL')].find(isPostgresUrl)??'';
 const port=Number(env('PORT','3000')), productionHost=env('VERCEL_PROJECT_PRODUCTION_URL');
 const pgHost=env('POSTGRES_POOLER_HOST')||env('POSTGRES_HOST');
 const pgUser=env('POSTGRES_USER');
@@ -22,7 +24,7 @@ export const config={
   sessionSecret:env('SESSION_SECRET','dev-session-secret'),
   tokenKey:env('TOKEN_ENC_KEY','dev-token-key'),
   cronSecret:env('CRON_SECRET'),
-  databaseUrl:env('DATABASE_URL')||env('POSTGRES_URL')||assembledDatabaseUrl,
+  databaseUrl:explicitDatabaseUrl||assembledDatabaseUrl,
   pgliteDir:env('PGLITE_DIR','data/pglite'),
   supabaseUrl:env('SUPABASE_URL').replace(/\/$/,''),
   supabaseKey:env('SUPABASE_SERVICE_ROLE_KEY')||env('SUPABASE_SECRET_KEY'),
