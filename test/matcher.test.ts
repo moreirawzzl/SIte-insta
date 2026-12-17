@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {matchesAutomation,containsTerm,parseList} from '../src/matcher.js';import {computeScore,autoStatus,DEFAULT_WEIGHTS} from '../src/scoring.js';
+test('normalização de palavras-chave',()=>{assert.ok(containsTerm('EU QUERO!!','quero'));assert.ok(containsTerm('informações','informacoes'));assert.ok(!containsTerm('queroo','quero'));});
+test('palavras ignoradas',()=>{assert.ok(matchesAutomation('quero',['quero'],[]));assert.ok(!matchesAutomation('quero golpe',['quero'],['golpe']));});
+test('parse de lista',()=>assert.deepEqual(parseList('a, b;c\nd'),['a','b','c','d']));
+test('pontuação e status manual',()=>{const l={comments_count:3,keyword_comments:1,conversations:1,replies:1,status:'muito_interessado'};assert.equal(computeScore(l,DEFAULT_WEIGHTS),100);assert.equal(autoStatus({...l,status:'cliente'}),'cliente');});
