@@ -1,10 +1,13 @@
 import 'dotenv/config';
 const env=(key:string,fallback='')=>process.env[key]??fallback;
 const isPostgresUrl=(value:string)=>{try{const u=new URL(value);return (u.protocol==='postgres:'||u.protocol==='postgresql:')&&!!u.hostname&&!!u.username&&u.pathname.length>1;}catch{return false;}};
-const explicitDatabaseUrl=[env('DATABASE_URL'),env('POSTGRES_URL')].find(isPostgresUrl)??'';
+const normalizeDatabaseUrl=(value:string)=>{if(!isPostgresUrl(value))return '';try{const url=new URL(value);if(url.hostname.toLowerCase().endsWith('.pooler.supabase.com')&&projectRef&&!decodeURIComponent(url.username).includes('.'))url.username=`${decodeURIComponent(url.username)}.${projectRef}`;return url.toString();}catch{return '';}};
+const explicitDatabaseUrl=[env('DATABASE_URL'),env('POSTGRES_URL')].map(normalizeDatabaseUrl).find(Boolean)??'';
 const port=Number(env('PORT','3000')), productionHost=env('VERCEL_PROJECT_PRODUCTION_URL');
 const pgHost=env('POSTGRES_POOLER_HOST')||env('POSTGRES_HOST');
-const pgUser=env('POSTGRES_USER');
+const rawPgUser=env('POSTGRES_USER');
+const projectRef=env('SUPABASE_PROJECT_REF');
+const pgUser=pgHost?.toLowerCase().endsWith('.pooler.supabase.com')&&rawPgUser&&!rawPgUser.includes('.')&&projectRef?`${rawPgUser}.${projectRef}`:rawPgUser;
 const pgPassword=env('POSTGRES_PASSWORD');
 const pgDatabase=env('POSTGRES_DATABASE','postgres');
 const pgPort=env('POSTGRES_PORT',env('POSTGRES_POOLER_HOST')?'6543':'5432');
