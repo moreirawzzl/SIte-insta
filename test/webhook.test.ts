@@ -44,3 +44,10 @@ test('ignora eventos messages marcados como is_self',()=>{
  const jobs=extractJobs({object:'instagram',entry:[{id:'IG_ACCOUNT',changes:[{field:'messages',value:{sender:{id:'IG_ACCOUNT'},timestamp:1797557000,is_self:true,message:{mid:'self-mid',text:'resposta da conta'}}}]}]});
  assert.deepEqual(jobs,[]);
 });
+
+test('usa o participante externo como leitor no campo messaging_seen',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG_ACCOUNT',changes:[{field:'messaging_seen',value:{sender:{id:'IG_ACCOUNT'},recipient:{id:'CUSTOMER'},timestamp:1797557000,read:{mid:'outgoing-mid'}}}]}]});
+ assert.equal(jobs.length,1);
+ assert.equal(jobs[0].type,'seen');
+ assert.equal(jobs[0].payload.senderId,'CUSTOMER');
+});
