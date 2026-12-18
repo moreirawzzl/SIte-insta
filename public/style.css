@@ -39,6 +39,7 @@
 .reply-footer small{font-size:11px;color:var(--mut)}
 .reply-footer .btn:disabled{opacity:.55;cursor:wait}
 .inbox-empty{text-align:center;padding:24px 12px}
+.mobile-inbox-back{display:none}
 @media(max-width:900px){.inbox-layout{grid-template-columns:260px minmax(0,1fr);height:calc(100vh - 245px)}.message-bubble{max-width:90%}}
 @media(max-width:650px){.inbox-layout{grid-template-columns:1fr;height:auto;min-height:calc(100vh - 220px)}.inbox-sidebar{max-height:300px;min-height:190px}.chat-panel{min-height:520px}.chat-messages{min-height:300px;max-height:55vh}.inbox-sidebar-head{padding:12px}.conversation-item{padding:10px}.chat-header{padding:11px 13px}.reply-form{padding:10px}}
 
@@ -149,7 +150,7 @@ dialog{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contai
  .reply-footer{align-items:center;gap:8px}
  .reply-footer small{font-size:10px;line-height:1.25;max-width:68%}
  .reply-footer .btn{min-width:78px;min-height:44px}
- .inbox-layout.mobile-chat-open .chat-panel{height:calc(100dvh - 210px)}
+ .inbox-layout.mobile-chat-open .chat-panel{height:calc(100vh - 210px)}
 }
 
 @media(max-width:380px){
