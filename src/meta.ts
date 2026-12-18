@@ -29,9 +29,9 @@ export async function exchangeCode(code: string): Promise<{ access_token: string
   return call(G() + '/oauth/access_token?' + p.toString());
 }
 export async function getAssignedInstagramAccounts(token: string): Promise<InstagramAsset[]> {
-  const p = new URLSearchParams({ fields: 'id,username,name,profile_picture_url,followers_count', limit: '100' });
-  const result = await call(G() + '/me/assigned_instagram_accounts?' + p.toString(), { headers: bearer(token) });
-  return (result.data ?? []).map((a: any) => ({ id: String(a.id), username: String(a.username ?? ''), name: a.name, profile_picture_url: a.profile_picture_url, followers_count: typeof a.followers_count === 'number' ? a.followers_count : undefined })).filter((a: InstagramAsset) => a.id && a.username);
+  // Este edge não aceita parâmetros; retorna nós IGUser com seus IDs.
+  const result = await call(G() + '/me/assigned_instagram_accounts', { headers: bearer(token) });
+  return (result.data ?? []).map((a: any) => ({ id: String(a.id), username: String(a.username ?? '') })).filter((a: InstagramAsset) => a.id);
 }
 export async function getProfile(token: string, igUserId: string) {
   const p = new URLSearchParams({ fields: 'id,username,name,profile_picture_url,followers_count' });
