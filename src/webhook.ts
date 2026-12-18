@@ -23,17 +23,20 @@ export function summarizeWebhook(body: any) {
   const messageEvents = messaging.filter((item: any) => item?.message);
   const seenEvents = messaging.filter((item: any) => item?.read);
   const changes = entries.flatMap((entry: any) => Array.isArray(entry?.changes) ? entry.changes : []);
+  const messageChanges = changes.filter((change: any) => change?.field === 'messages' && change?.value?.message);
+  const allMessageEvents = [...messageEvents, ...messageChanges.map((change: any) => ({ message: change.value.message, sender: change.value.sender, timestamp: change.value.timestamp, is_self: change.value.is_self }))];
   const changeFields = [...new Set(changes.map((change: any) => String(change?.field ?? 'unknown')))].slice(0, 8);
   return {
     object: typeof body?.object === 'string' ? body.object : null,
     rootKeys: body && typeof body === 'object' ? Object.keys(body).slice(0, 12) : [],
     entryCount: entries.length,
     messagingEvents: messaging.length,
-    messageEvents: messageEvents.length,
-    messagesWithMid: messageEvents.filter((item: any) => Boolean(item.message?.mid)).length,
-    messagesWithoutMid: messageEvents.filter((item: any) => !item.message?.mid).length,
-    echoMessages: messageEvents.filter((item: any) => item.message?.is_echo === true).length,
-    messagesWithoutSender: messageEvents.filter((item: any) => !item.sender?.id).length,
+    messageChanges: messageChanges.length,
+    messageEvents: allMessageEvents.length,
+    messagesWithMid: allMessageEvents.filter((item: any) => Boolean(item.message?.mid)).length,
+    messagesWithoutMid: allMessageEvents.filter((item: any) => !item.message?.mid).length,
+    echoMessages: allMessageEvents.filter((item: any) => item.message?.is_echo === true || item.is_self === true).length,
+    messagesWithoutSender: allMessageEvents.filter((item: any) => !item.sender?.id).length,
     seenEvents: seenEvents.length,
     commentChanges: changes.filter((change: any) => change?.field === 'comments').length,
     changeFields,
@@ -53,36 +56,40 @@ export function extractJobs(body: any): JobSpec[] {
     const identity = mid ?? watermark ?? eventTimestamp;
     jobs.push({ type: 'seen', key: `seen:${igId}:${senderId}:${identity}`, payload: { igId, senderId, mid, watermark, timestamp: eventTimestamp } });
   };
+  const addMessage = (igId: string, senderId: string, msg: any, timestamp?: number, isSelf = false) => {
+    if (!msg?.mid || msg.is_echo || msg.is_self || isSelf || !senderId) return;
+    const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+    const attachmentTypes = attachments.map((a: any) => String(a?.type ?? '')).filter(Boolean);
+    const hasAudio = attachmentTypes.includes('audio');
+    const kind = typeof msg.text === 'string' && msg.text.length ? 'text' : hasAudio ? 'audio' : attachmentTypes[0] || 'attachment';
+    const text = typeof msg.text === 'string' ? msg.text : undefined;
+    jobs.push({
+      type: 'message',
+      key: `m:${msg.mid}`,
+      payload: { igId, senderId, mid: String(msg.mid), text, kind, hasAudio, timestamp: Number(timestamp ?? 0) || undefined },
+    });
+  };
   for (const entry of body.entry ?? []) {
     if (!entry?.id) continue;
     const igId = String(entry.id);
     for (const ch of entry.changes ?? []) {
-      if (ch.field === 'comments') {
-        const v = ch.value ?? {};
-        if (v.id && v.from?.id && !v.parent_id) jobs.push({
+      const v = ch.value ?? {};
+      if (ch.field === 'comments' && v.id && v.from?.id && !v.parent_id) {
+        jobs.push({
           type: 'comment',
           key: `c:${v.id}`,
           payload: { igId, commentId: String(v.id), mediaId: v.media?.id ? String(v.media.id) : undefined, fromId: String(v.from.id), username: v.from.username, text: String(v.text ?? '') },
         });
+      } else if (ch.field === 'messages') {
+        // Instagram's messages webhook uses entry.changes[].value, not only entry.messaging[].
+        addMessage(igId, String(v.sender?.id ?? ''), v.message, Number(v.timestamp ?? entry.time ?? 0) || undefined, Boolean(v.is_self));
       } else if (ch.field === 'messaging_seen') {
-        const v = ch.value ?? {};
         addSeen(igId, String(v.sender?.id ?? ''), v.read ?? v, Number(v.timestamp ?? entry.time ?? 0) || undefined);
       }
     }
     for (const m of entry.messaging ?? []) {
       if (m?.read && m?.sender?.id) addSeen(igId, String(m.sender.id), m.read, Number(m.timestamp ?? entry.time ?? 0) || undefined);
-      const msg = m.message;
-      if (!msg?.mid || msg.is_echo || m.is_self || !m.sender?.id) continue;
-      const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
-      const attachmentTypes = attachments.map((a: any) => String(a?.type ?? '')).filter(Boolean);
-      const hasAudio = attachmentTypes.includes('audio');
-      const kind = typeof msg.text === 'string' && msg.text.length ? 'text' : hasAudio ? 'audio' : attachmentTypes[0] || 'attachment';
-      const text = typeof msg.text === 'string' ? msg.text : undefined;
-      jobs.push({
-        type: 'message',
-        key: `m:${msg.mid}`,
-        payload: { igId, senderId: String(m.sender.id), mid: String(msg.mid), text, kind, hasAudio, timestamp: Number(m.timestamp ?? entry.time ?? 0) || undefined },
-      });
+      addMessage(igId, String(m.sender?.id ?? ''), m.message, Number(m.timestamp ?? entry.time ?? 0) || undefined, Boolean(m.is_self));
     }
   }
   return jobs;
