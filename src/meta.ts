@@ -51,3 +51,21 @@ export async function sendAudio(token: string, igUserId: string, to: { comment_i
   if (config.dryRun) return { message_id: 'dryrun_' + Date.now() };
   return call(G() + '/' + encodeURIComponent(igUserId) + '/messages', { method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: to, message: { attachment: { type: 'audio', payload: { url } } } }) });
 }
+
+export async function sendText(token: string, igUserId: string, recipientId: string, text: string): Promise<{ message_id?: string; recipient_id?: string }> {
+  if (config.dryRun) return { message_id: 'dryrun_' + Date.now(), recipient_id: recipientId };
+  return call(G() + '/' + encodeURIComponent(igUserId) + '/messages', {
+    method: 'POST',
+    headers: { ...bearer(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
+  });
+}
+
+export async function markSeen(token: string, igUserId: string, recipientId: string): Promise<void> {
+  if (config.dryRun) return;
+  await call(G() + '/' + encodeURIComponent(igUserId) + '/messages', {
+    method: 'POST',
+    headers: { ...bearer(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipient: { id: recipientId }, sender_action: 'mark_seen' }),
+  });
+}
