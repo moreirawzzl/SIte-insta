@@ -1,3 +1,17 @@
-import './helpers.js';import test from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';const {verifySignature,extractJobs}=await import('../src/webhook.js');
+import './helpers.js';import test from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';const {verifySignature,extractJobs,summarizeWebhook}=await import('../src/webhook.js');
 test('assinatura webhook válida e inválida',()=>{const b=Buffer.from('{"a":1}'),s='sha256='+crypto.createHmac('sha256','segredo-teste').update(b).digest('hex');assert.ok(verifySignature(b,s,'segredo-teste'));assert.ok(!verifySignature(b,undefined,'segredo-teste'));});
 test('extrai comentários e mensagens e ignora eco/resposta',()=>{const j=extractJobs({object:'instagram',entry:[{id:'IG1',changes:[{field:'comments',value:{id:'c1',text:'quero',from:{id:'u1'}}},{field:'comments',value:{id:'c2',parent_id:'c1',from:{id:'u2'}}}],messaging:[{sender:{id:'u1'},message:{mid:'m1',text:'oi'}},{sender:{id:'IG1'},message:{mid:'m2',is_echo:true}}]}]});assert.deepEqual(j.map(x=>x.key),['c:c1','m:m1']);});
+test('resume a estrutura do webhook sem registrar conteúdo privado',()=>{
+ const body={object:'instagram',entry:[{id:'IG1',messaging:[{sender:{id:'U1'},message:{mid:'m1',text:'texto privado'}},{sender:{id:'U2'},message:{text:'sem id'}}]}]};
+ const summary=summarizeWebhook(body);
+ assert.equal(summary.object,'instagram');
+ assert.equal(summary.entryCount,1);
+ assert.equal(summary.messageEvents,2);
+ assert.equal(summary.messagesWithMid,1);
+ assert.equal(summary.messagesWithoutMid,1);
+ assert.ok(!JSON.stringify(summary).includes('texto privado'));
+});
+test('ignora mensagens sem sender em vez de criar remetente undefined',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG1',messaging:[{message:{mid:'m1',text:'oi'}}]}]});
+ assert.deepEqual(jobs,[]);
+});
