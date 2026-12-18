@@ -64,8 +64,9 @@ api.post('/conversations/:leadId/read',async(req,res)=>{
  const target=await one('SELECT l.id,l.ig_scoped_id,a.id account_id,a.ig_user_id,a.page_id,a.page_token_enc FROM leads l JOIN accounts a ON a.id=l.account_id WHERE l.id=$1',[leadId]);
  if(!target)return res.status(404).json({error:'Conversa não encontrada.'});
  const marked=await run("UPDATE messages SET read_at=$1,status=CASE WHEN status='received' THEN 'read' ELSE status END WHERE lead_id=$2 AND account_id=$3 AND direction='in' AND read_at IS NULL",[now(),leadId,target.account_id]);
+ const latestInbound=await one("SELECT id FROM messages WHERE lead_id=$1 AND account_id=$2 AND direction='in' ORDER BY created_at DESC,id DESC LIMIT 1",[leadId,target.account_id]);
  let platformSeen=false;
- if(marked&&target.page_id&&target.page_token_enc){
+ if(latestInbound&&target.page_id&&target.page_token_enc){
   try{await meta.markSeen(decrypt(target.page_token_enc),target.page_id,target.ig_scoped_id);platformSeen=true;}
   catch(e:any){await log(target.account_id,'warn','mark_seen_falhou',`lead_id=${leadId}; ${String(e?.message??'erro').slice(0,240)}`);}
  }
