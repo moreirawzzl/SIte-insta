@@ -47,7 +47,7 @@ Gere segredos diferentes com `node -e "console.log(require('crypto').randomBytes
 
 ## Configurar a Meta
 
-Crie/configure o app em [Meta for Developers](https://developers.facebook.com/), configure Instagram API com Instagram Login, adicione `https://SEU-DOMINIO/oauth/callback` como URI OAuth e `https://SEU-DOMINIO/webhooks/instagram` como webhook. A Meta pode exigir App Review e verificação da empresa para operar com contas de terceiros. Teste antes de liberar para clientes.
+Crie/configure o app em [Meta for Developers](https://developers.facebook.com/), configure Instagram API com Login Unificado do Facebook para Empresas (Facebook Login for Business), informe o ID da configuração em META_LOGIN_CONFIG_ID, adicione `https://SEU-DOMINIO/oauth/callback` como URI OAuth e `https://SEU-DOMINIO/webhooks/instagram` como webhook. A Meta pode exigir App Review e verificação da empresa para operar com contas de terceiros. Teste antes de liberar para clientes.
 
 ## Limitações conhecidas
 
