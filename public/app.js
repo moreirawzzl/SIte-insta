@@ -12,6 +12,7 @@ let inboxTimer=null,inboxRefreshing=false,activeConversationId=null,inboxRows=[]
 function stopInbox(){if(inboxTimer){clearInterval(inboxTimer);inboxTimer=null;}activeConversationId=null;threadSignature='';}
 function shortTime(value){if(!value)return '';const d=new Date(Number(value)*1000);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
 function readableMessage(m){if(m.text)return m.text;const labels={audio:'Áudio',image:'Imagem',video:'Vídeo',sticker:'Figurinha',attachment:'Anexo',file:'Arquivo'};return labels[m.kind]||'Mensagem recebida';}
+function conversationHeaderHtml(c){return `<button type="button" class="mobile-inbox-back" id="mobileInboxBack" aria-label="Voltar para conversas"><span aria-hidden="true">‹</span><b>Conversas</b></button><div><b>@${esc(c.lead_username||c.ig_scoped_id)}</b><small>Instagram conectado: @${esc(c.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(c))}</span>`;}
 function conversationState(c){if(c.last_direction==='in')return Number(c.unread_count)>0?'Não lida':'Aguardando resposta';if(c.last_message_status==='seen'||c.last_message_seen_at)return 'Visualizada pelo cliente';if(c.last_direction==='out')return 'Respondida';return 'Nova conversa';}
 function drawConversationList(){
  const el=$('#conversationList');if(!el)return;
@@ -53,7 +54,8 @@ async function openConversation(id){
  const c=inboxRows.find(x=>Number(x.lead_id)===activeConversationId);
  const head=$('#chatHeader');
  if(!c){if(head)head.innerHTML='<span class="empty">Conversa não encontrada.</span>';return;}
- if(head)head.innerHTML=`<div><b>@${esc(c.lead_username||c.ig_scoped_id)}</b><small>Instagram conectado: @${esc(c.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(c))}</span>`;
+ if(head)head.innerHTML=conversationHeaderHtml(c);
+ document.querySelector('.inbox-layout')?.classList.add('mobile-chat-open');
  try{
   await api('/conversations/'+activeConversationId+'/read',{method:'POST'});
   c.unread_count=0;drawConversationList();
@@ -70,9 +72,9 @@ async function refreshInbox(){
   const active=inboxRows.find(c=>Number(c.lead_id)===Number(activeConversationId));
   if(active){
    if(Number(active.unread_count)>0){await api('/conversations/'+activeConversationId+'/read',{method:'POST'});active.unread_count=0;drawConversationList();}
-   const head=$('#chatHeader');if(head)head.innerHTML=`<div><b>@${esc(active.lead_username||active.ig_scoped_id)}</b><small>Instagram conectado: @${esc(active.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(active))}</span>`;
+   const head=$('#chatHeader');if(head)head.innerHTML=conversationHeaderHtml(active);
    await loadConversationThread(activeConversationId,false);
-  }else if(activeConversationId){activeConversationId=null;threadSignature='';$('#chatHeader').innerHTML='<span class="empty">Selecione uma conversa.</span>';$('#chatMessages').innerHTML='';}
+  }else if(activeConversationId){activeConversationId=null;threadSignature='';document.querySelector('.inbox-layout')?.classList.remove('mobile-chat-open');$('#chatHeader').innerHTML='<span class="empty">Selecione uma conversa.</span>';$('#chatMessages').innerHTML='';}
  }catch(e){const el=$('#conversationList');if(el&&!el.innerHTML)el.innerHTML='<div class="empty">Falha ao atualizar conversas.</div>';console.warn('Inbox refresh:',e.message);}finally{inboxRefreshing=false;}
 }
 async function renderInbox(v){
@@ -87,6 +89,7 @@ async function renderInbox(v){
   </section>
  </div>`;
  $('#conversationSearch').addEventListener('input',drawConversationList);
+ v.onclick=e=>{if(!e.target.closest('#mobileInboxBack'))return;activeConversationId=null;threadSignature='';document.querySelector('.inbox-layout')?.classList.remove('mobile-chat-open');const head=$('#chatHeader'),box=$('#chatMessages');if(head)head.innerHTML='<span class="empty">Selecione uma conversa.</span>';if(box)box.innerHTML='<div class="empty inbox-empty">Escolha uma conversa à esquerda para visualizar as mensagens.</div>';drawConversationList();};
  $('#conversationList').addEventListener('click',e=>{const b=e.target.closest('[data-conversation]');if(b)openConversation(b.dataset.conversation);});
  $('#replyForm').addEventListener('submit',async e=>{
   e.preventDefault();const field=$('#replyText'),button=$('#sendReply'),text=field.value.trim();
