@@ -23,9 +23,15 @@ app.get('/oauth/callback',requireAuth,async(req,res)=>{
   if(!token)throw new Error('A Meta não retornou um token de acesso.');
   const assets=await meta.getAssignedInstagramAccounts(token);
   if(!assets.length)throw new Error('Nenhuma conta profissional foi compartilhada. Volte à Meta e selecione pelo menos uma conta do Instagram.');
+  // Optional for an Instagram asset: the Messenger Send API needs its linked Page token.
+  // Missing Page scopes must not block the existing account connection.
+  let pages: Awaited<ReturnType<typeof meta.getAssignedPages>> = [];
+  try { pages = await meta.getAssignedPages(token); } catch { await log(null,'warn','paginas_meta_indisponiveis','O token atual não tem acesso suficiente às Páginas do Facebook.'); }
   for(const asset of assets){
    const prof=await meta.getProfile(token,asset.id),igId=String(prof.id??asset.id);
-   await run("INSERT INTO accounts(ig_user_id,username,name,picture_url,token_enc,token_expires_at,token_refreshed_at,status,active,followers,created_at) VALUES($1,$2,$3,$4,$5,NULL,NULL,'connected',1,$6,$7) ON CONFLICT(ig_user_id) DO UPDATE SET username=EXCLUDED.username,name=EXCLUDED.name,picture_url=EXCLUDED.picture_url,token_enc=EXCLUDED.token_enc,token_expires_at=NULL,token_refreshed_at=NULL,status='connected',active=1,followers=EXCLUDED.followers",[igId,prof.username??asset.username,prof.name??asset.name??null,prof.profile_picture_url??asset.profile_picture_url??null,encrypt(token),prof.followers_count??asset.followers_count??null,now()]);
+   const linkedPage=pages.find(page=>page.instagram_business_account?.id===igId);
+   if(!linkedPage)await log(null,'warn','pagina_instagram_nao_encontrada',`ig_user_id=${igId}; respostas manuais exigem uma Página vinculada acessível ao app.`);
+   await run("INSERT INTO accounts(ig_user_id,username,name,picture_url,token_enc,token_expires_at,token_refreshed_at,status,active,followers,created_at,page_id,page_token_enc) VALUES($1,$2,$3,$4,$5,NULL,NULL,'connected',1,$6,$7,$8,$9) ON CONFLICT(ig_user_id) DO UPDATE SET username=EXCLUDED.username,name=EXCLUDED.name,picture_url=EXCLUDED.picture_url,token_enc=EXCLUDED.token_enc,token_expires_at=NULL,token_refreshed_at=NULL,status='connected',active=1,followers=EXCLUDED.followers,page_id=COALESCE(EXCLUDED.page_id,accounts.page_id),page_token_enc=COALESCE(EXCLUDED.page_token_enc,accounts.page_token_enc)",[igId,prof.username??asset.username,prof.name??asset.name??null,prof.profile_picture_url??asset.profile_picture_url??null,encrypt(token),prof.followers_count??asset.followers_count??null,now(),linkedPage?.id??null,linkedPage?.access_token?encrypt(linkedPage.access_token):null]);
    const acc=(await one('SELECT id FROM accounts WHERE ig_user_id=$1',[igId]))!;
    await log(acc.id,'info','conta_autorizada','Ativo empresarial compartilhado pelo Login Unificado.');
    await enqueue('sync',{accountId:acc.id},'sync-connect:'+acc.id+':'+Date.now());
