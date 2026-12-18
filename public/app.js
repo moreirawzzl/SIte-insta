@@ -55,7 +55,8 @@ async function openConversation(id){
  if(!c){if(head)head.innerHTML='<span class="empty">Conversa não encontrada.</span>';return;}
  if(head)head.innerHTML=`<div><b>@${esc(c.lead_username||c.ig_scoped_id)}</b><small>Instagram conectado: @${esc(c.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(c))}</span>`;
  try{
-  if(Number(c.unread_count)>0){await api('/conversations/'+activeConversationId+'/read',{method:'POST'});c.unread_count=0;drawConversationList();}
+  await api('/conversations/'+activeConversationId+'/read',{method:'POST'});
+  c.unread_count=0;drawConversationList();
   await loadConversationThread(activeConversationId,true);
  }catch(e){toast(e.message);}
 }
