@@ -21,7 +21,7 @@ api.post('/accounts/:id/messaging-setup',async(req,res)=>{
 });
 api.post('/accounts/:id/toggle',async(req,res)=>{await run('UPDATE accounts SET active=1-active WHERE id=$1',[req.params.id]);res.json({ok:true});});
 api.post('/accounts/:id/sync',async(req,res)=>{await enqueue('sync',{accountId:Number(req.params.id)},`sync-manual:${req.params.id}:${Date.now()}`);res.json({ok:true});});
-api.delete('/accounts/:id',async(req,res)=>{await run("UPDATE accounts SET token_enc=NULL,status='disconnected',active=0 WHERE id=$1",[req.params.id]);await log(Number(req.params.id),'info','conta_desconectada','Token removido.');res.json({ok:true});});
+api.delete('/accounts/:id',async(req,res)=>{await run("UPDATE accounts SET token_enc=NULL,page_id=NULL,page_token_enc=NULL,status='disconnected',active=0 WHERE id=$1",[req.params.id]);await log(Number(req.params.id),'info','conta_desconectada','Token removido.');res.json({ok:true});});
 api.get('/posts',async(req,res)=>{const acc=accountParam(req);res.json(await query(`SELECT * FROM posts ${acc?'WHERE account_id=$1':''} ORDER BY posted_at DESC`,acc?[acc]:[]));});
 const ALLOWED=['.mp3','.m4a','.aac','.wav','.mp4'],upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_AUDIO},fileFilter:(_r,f,cb)=>cb(null,ALLOWED.includes(path.extname(f.originalname).toLowerCase()))});
 api.get('/audios',async(_req,res)=>{const rows=await query(`SELECT au.*,a.username account_username,(SELECT COUNT(*)::int FROM automations x WHERE x.audio_id=au.id) uses FROM audios au LEFT JOIN accounts a ON a.id=au.account_id ORDER BY au.id DESC`);res.json(await Promise.all(rows.map(async(r:any)=>({...r,url:await audioUrl(r.file)}))));});
