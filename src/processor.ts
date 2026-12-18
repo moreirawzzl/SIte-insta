@@ -6,9 +6,10 @@ import {matchesAutomation} from './matcher.js';
 import {autoStatus,computeScore} from './scoring.js';
 import {enqueue} from './queue.js';
 import {audioUrl} from './storage.js';
-export const deps={sendAudio:(token:string,igUserId:string,to:{comment_id:string}|{id:string},url:string)=>meta.sendAudio(token,igUserId,to,url),getUserProfile:meta.getUserProfile};
+export const deps={sendAudio:(token:string,igUserId:string,to:{comment_id:string}|{id:string},url:string)=>meta.sendAudio(token,igUserId,to,url),sendText:meta.sendText,markSeen:meta.markSeen,getUserProfile:meta.getUserProfile};
 export type CommentJob={igId:string;commentId:string;mediaId?:string;fromId:string;username?:string;text:string};
-export type MessageJob={igId:string;senderId:string;mid:string;text?:string;hasAudio?:boolean};
+export type MessageJob={igId:string;senderId:string;mid:string;text?:string;kind?:string;hasAudio?:boolean;timestamp?:number};
+export type SeenJob={igId:string;senderId:string;mid?:string;watermark?:number;timestamp?:number};
 const getAccountByIg=(igId:string)=>one('SELECT * FROM accounts WHERE ig_user_id=$1',[igId]);
 async function upsertLead(accountId:number,igsid:string,username?:string|null){return (await one(`INSERT INTO leads(account_id,ig_scoped_id,username,first_at,last_at) VALUES($1,$2,$3,$4,$4) ON CONFLICT(account_id,ig_scoped_id) DO UPDATE SET username=COALESCE(EXCLUDED.username,leads.username),last_at=EXCLUDED.last_at RETURNING *`,[accountId,igsid,username??null,now()]))!;}
 export async function refreshLead(leadId:number){const l=await one('SELECT * FROM leads WHERE id=$1',[leadId]);if(!l)return;const status=autoStatus(l),score=computeScore({...l,status},(await getSettings()).weights);await run('UPDATE leads SET status=$1,score=$2 WHERE id=$3',[status,score,leadId]);}
@@ -19,17 +20,42 @@ export async function processMessage(p:MessageJob){
  const acc=await getAccountByIg(p.igId);
  if(!acc){await log(null,'warn','mensagem_conta_desconhecida',`ig_user_id=${p.igId}`);return;}
  if(p.senderId===acc.ig_user_id){await log(acc.id,'info','mensagem_propria_ignorada','evento enviado pela própria conta');return;}
+ const eventTime=Number(p.timestamp??0),createdAt=eventTime>0?Math.floor(eventTime>1e12?eventTime/1000:eventTime):now();
  const lead=await upsertLead(acc.id,p.senderId);
- const inserted=await run("INSERT INTO messages(account_id,lead_id,direction,kind,mid,text,status,created_at) VALUES($1,$2,'in',$3,$4,$5,'received',$6) ON CONFLICT DO NOTHING",[acc.id,lead.id,p.hasAudio?'audio':'text',p.mid,p.text??null,now()]);
+ await run('UPDATE leads SET last_at=GREATEST(last_at,$1) WHERE id=$2',[createdAt,lead.id]);
+ const kind=p.kind??(p.hasAudio?'audio':'text');
+ const inserted=await run("INSERT INTO messages(account_id,lead_id,direction,kind,mid,text,status,created_at) VALUES($1,$2,'in',$3,$4,$5,'received',$6) ON CONFLICT DO NOTHING",[acc.id,lead.id,kind,p.mid,p.text??null,createdAt]);
  if(!inserted){await log(acc.id,'info','mensagem_duplicada','evento repetido ignorado pela chave de idempotência');return;}
  if(!lead.username&&acc.token_enc){try{const prof=await deps.getUserProfile(decrypt(acc.token_enc),p.senderId);if(prof?.username)await run('UPDATE leads SET username=$1 WHERE id=$2',[prof.username,lead.id]);}catch{}}
  if(lead.conversations===0)await run('UPDATE leads SET conversations=1 WHERE id=$1',[lead.id]);
  if(lead.audios_sent>0)await run('UPDATE leads SET replies=replies+1 WHERE id=$1',[lead.id]);
  await refreshLead(lead.id);
- await log(acc.id,'info','mensagem_recebida',`tipo=${p.hasAudio?'audio':'text'}; lead_id=${lead.id}; status=received`);
+ await log(acc.id,'info','mensagem_recebida',`tipo=${kind}; lead_id=${lead.id}; status=received`);
+}
+
+function eventSeconds(value?:number){const n=Number(value??0);return n>0?Math.floor(n>1e12?n/1000:n):now();}
+
+export async function processSeen(p:SeenJob){
+ const acc=await getAccountByIg(p.igId);
+ if(!acc)return;
+ const lead=await one('SELECT id FROM leads WHERE account_id=$1 AND ig_scoped_id=$2',[acc.id,p.senderId]);
+ if(!lead)return;
+ const seenAt=eventSeconds(p.timestamp);
+ let changed=0;
+ if(p.mid){
+  const target=await one('SELECT id FROM messages WHERE lead_id=$1 AND direction=\'out\' AND mid=$2',[lead.id,p.mid]);
+  if(target)changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND id<=$3",[seenAt,lead.id,target.id]);
+  else if(p.watermark)changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND created_at<=$3",[seenAt,lead.id,eventSeconds(p.watermark)]);
+ }else if(p.watermark){
+  changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND created_at<=$3",[seenAt,lead.id,eventSeconds(p.watermark)]);
+ }else{
+  const latest=await one("SELECT id FROM messages WHERE lead_id=$1 AND direction='out' ORDER BY created_at DESC,id DESC LIMIT 1",[lead.id]);
+  if(latest)changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE id=$2",[seenAt,latest.id]);
+ }
+ if(changed)await log(acc.id,'info','mensagens_visualizadas',`lead_id=${lead.id}; mensagens=${changed}`);
 }
 export async function syncAccount(accountId:number){const acc=await one('SELECT * FROM accounts WHERE id=$1',[accountId]);if(!acc?.token_enc)return;const token=decrypt(acc.token_enc);try{const prof=await meta.getProfile(token,acc.ig_user_id);await run('UPDATE accounts SET username=$1,name=$2,picture_url=$3,followers=$4,last_sync=$5,status=$6 WHERE id=$7',[prof.username,prof.name??null,prof.profile_picture_url??null,prof.followers_count??null,now(),'connected',acc.id]);if(typeof prof.followers_count==='number')await run('INSERT INTO follower_snapshots(account_id,day,followers) VALUES($1,$2,$3) ON CONFLICT(account_id,day) DO UPDATE SET followers=EXCLUDED.followers',[acc.id,new Date().toISOString().slice(0,10),prof.followers_count]);for(const m of await meta.listMedia(token,acc.ig_user_id))await run('INSERT INTO posts(account_id,media_id,permalink,caption,posted_at) VALUES($1,$2,$3,$4,$5) ON CONFLICT(account_id,media_id) DO UPDATE SET permalink=EXCLUDED.permalink,caption=EXCLUDED.caption',[acc.id,m.id,m.permalink??null,(m.caption??'').slice(0,200),m.timestamp??null]);await log(acc.id,'info','sincronizado',`@${prof.username}`);}catch(e:any){if(e instanceof MetaError&&e.tokenInvalid){await run("UPDATE accounts SET status='expired' WHERE id=$1",[acc.id]);await log(acc.id,'error','token_invalido','Reconecte a conta.');return;}throw e;}}
 export async function refreshTokens(){ /* Unified Login usa token de integração empresarial sem renovação periódica. */ }
-export const handlers={comment:processComment,message:processMessage,sync:(p:{accountId:number})=>syncAccount(p.accountId),refresh_tokens:()=>refreshTokens()};
+export const handlers={comment:processComment,message:processMessage,seen:processSeen,sync:(p:{accountId:number})=>syncAccount(p.accountId),refresh_tokens:()=>refreshTokens()};
 export async function scheduleMaintenance(){const bucket6h=Math.floor(Date.now()/(6*3600*1000));for(const a of await query("SELECT id FROM accounts WHERE status='connected'"))await enqueue('sync',{accountId:a.id},`sync:${a.id}:${bucket6h}`);}
 export const pendingJobs=()=>count("SELECT COUNT(*) c FROM jobs WHERE status IN ('pending','running')");
