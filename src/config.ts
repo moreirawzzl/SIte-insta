@@ -21,6 +21,7 @@ export const config={
   baseUrl:(env('PUBLIC_BASE_URL')||(productionHost?`https://${productionHost}`:`http://localhost:${port}`)).replace(/\/$/,''),
   appId:env('META_APP_ID'),
   appSecret:env('META_APP_SECRET'),
+  loginConfigId:env('META_LOGIN_CONFIG_ID'),
   graphVersion:env('META_GRAPH_VERSION','v27.0'),
   verifyToken:env('WEBHOOK_VERIFY_TOKEN','troque-este-token'),
   adminPassword:env('ADMIN_PASSWORD','admin123'),
