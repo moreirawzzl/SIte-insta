@@ -51,3 +51,44 @@ export async function sendAudio(token: string, igUserId: string, to: { comment_i
   if (config.dryRun) return { message_id: 'dryrun_' + Date.now() };
   return call(G() + '/' + encodeURIComponent(igUserId) + '/messages', { method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: to, message: { attachment: { type: 'audio', payload: { url } } } }) });
 }
+
+export type InstagramPageAsset = {
+  id: string;
+  name?: string;
+  access_token: string;
+  tasks?: string[];
+  instagram_business_account?: { id: string; username?: string };
+};
+
+export async function getAssignedPages(token: string): Promise<InstagramPageAsset[]> {
+  const params = new URLSearchParams({ fields: 'id,name,access_token,tasks,instagram_business_account{id,username}', limit: '100' });
+  const result = await call(G() + '/me/accounts?' + params.toString(), { headers: bearer(token) });
+  return (result.data ?? []).filter((page: any) => page.id && page.access_token).map((page: any) => ({
+    id: String(page.id),
+    name: page.name ? String(page.name) : undefined,
+    access_token: String(page.access_token),
+    tasks: Array.isArray(page.tasks) ? page.tasks.map(String) : [],
+    instagram_business_account: page.instagram_business_account?.id ? {
+      id: String(page.instagram_business_account.id),
+      username: page.instagram_business_account.username ? String(page.instagram_business_account.username) : undefined,
+    } : undefined,
+  }));
+}
+
+export async function sendText(pageToken: string, pageId: string, recipientId: string, text: string): Promise<{ message_id?: string; recipient_id?: string }> {
+  if (config.dryRun) return { message_id: 'dryrun_' + Date.now(), recipient_id: recipientId };
+  return call(G() + '/' + encodeURIComponent(pageId) + '/messages', {
+    method: 'POST',
+    headers: { ...bearer(pageToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
+  });
+}
+
+export async function markSeen(pageToken: string, pageId: string, recipientId: string): Promise<void> {
+  if (config.dryRun) return;
+  await call(G() + '/' + encodeURIComponent(pageId) + '/messages', {
+    method: 'POST',
+    headers: { ...bearer(pageToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ recipient: { id: recipientId }, sender_action: 'mark_seen' }),
+  });
+}
