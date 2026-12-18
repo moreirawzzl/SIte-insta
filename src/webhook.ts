@@ -101,8 +101,8 @@ function readRaw(req: IncomingMessage, limit = 2_000_000) {
 function safeErrorMessage(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return message
-    .replace(/access_token=[^&\\s]+/gi, 'access_token=[redacted]')
-    .replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
+    .replace(/access_token=[^& ]+/gi, 'access_token=[redacted]')
+    .replace(/Bearer +[^ ]+/gi, 'Bearer [redacted]')
     .slice(0, 240);
 }
 
