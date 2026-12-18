@@ -1,15 +1,56 @@
 import { config } from './config.js';
-const G=()=>`https://graph.instagram.com/${config.graphVersion}`;
-export const SCOPES=['instagram_business_basic','instagram_business_manage_comments','instagram_business_manage_messages'];
-export class MetaError extends Error{constructor(message:string,public status:number,public code?:number,public subcode?:number){super(message);}get retryable(){return this.status===0||this.status>=500||this.status===429||[4,17,32,613].includes(this.code??-1);}get tokenInvalid(){return this.code===190;}}
-async function call(url:string,init:RequestInit={}):Promise<any>{let res:Response;try{res=await fetch(url,{...init,signal:AbortSignal.timeout(20000)});}catch(e:any){throw new MetaError('Falha de rede: '+e.message,0);}const text=await res.text();let json:any={};try{json=JSON.parse(text);}catch{}if(!res.ok||json.error||json.error_message){const er=json.error||{};throw new MetaError(er.message||json.error_message||`HTTP ${res.status}`,res.status,er.code,er.error_subcode);}return json;}
-const bearer=(token:string)=>({Authorization:`Bearer ${token}`});
-export function authUrl(state:string){const p=new URLSearchParams({client_id:config.appId,redirect_uri:`${config.baseUrl}/oauth/callback`,response_type:'code',scope:SCOPES.join(','),state});return `https://www.instagram.com/oauth/authorize?${p}`;}
-export async function exchangeCode(code:string):Promise<{access_token:string;user_id:string}>{const body=new URLSearchParams({client_id:config.appId,client_secret:config.appSecret,grant_type:'authorization_code',redirect_uri:`${config.baseUrl}/oauth/callback`,code});const j=await call('https://api.instagram.com/oauth/access_token',{method:'POST',body}),d=j.data?.[0]??j;return {access_token:d.access_token,user_id:String(d.user_id)};}
-export async function longLived(shortToken:string){const p=new URLSearchParams({grant_type:'ig_exchange_token',client_secret:config.appSecret,access_token:shortToken});return call(`https://graph.instagram.com/access_token?${p}`);}
-export async function refreshToken(token:string){const p=new URLSearchParams({grant_type:'ig_refresh_token',access_token:token});return call(`https://graph.instagram.com/refresh_access_token?${p}`);}
-export async function getProfile(token:string){return call(`${G()}/me?fields=user_id,username,name,profile_picture_url,followers_count`,{headers:bearer(token)});}
-export async function getUserProfile(token:string,igsid:string){return call(`${G()}/${igsid}?fields=username,name`,{headers:bearer(token)});}
-export async function listMedia(token:string,limit=50){const j=await call(`${G()}/me/media?fields=id,permalink,caption,timestamp&limit=${limit}`,{headers:bearer(token)});return (j.data??[]) as {id:string;permalink?:string;caption?:string;timestamp?:string}[];}
-export async function subscribeWebhooks(token:string){return call(`${G()}/me/subscribed_apps?subscribed_fields=comments,messages`,{method:'POST',headers:bearer(token)});}
-export async function sendAudio(token:string,to:{comment_id:string}|{id:string},url:string):Promise<{message_id?:string}>{if(config.dryRun)return {message_id:'dryrun_'+Date.now()};return call(`${G()}/me/messages`,{method:'POST',headers:{...bearer(token),'Content-Type':'application/json'},body:JSON.stringify({recipient:to,message:{attachment:{type:'audio',payload:{url}}}})});}
+
+const G = () => 'https://graph.facebook.com/' + config.graphVersion;
+export class MetaError extends Error {
+  constructor(message: string, public status: number, public code?: number, public subcode?: number) { super(message); }
+  get retryable() { return this.status === 0 || this.status >= 500 || this.status === 429 || [4, 17, 32, 613].includes(this.code ?? -1); }
+  get tokenInvalid() { return this.code === 190; }
+}
+async function call(url: string, init: RequestInit = {}): Promise<any> {
+  let res: Response;
+  try { res = await fetch(url, { ...init, signal: AbortSignal.timeout(20000) }); }
+  catch (e: any) { throw new MetaError('Falha de rede: ' + e.message, 0); }
+  const text = await res.text(); let json: any = {};
+  try { json = JSON.parse(text); } catch {}
+  if (!res.ok || json.error || json.error_message) { const er = json.error || {}; throw new MetaError(er.message || json.error_message || ('HTTP ' + res.status), res.status, er.code, er.error_subcode); }
+  return json;
+}
+const bearer = (token: string) => ({ Authorization: 'Bearer ' + token });
+export type InstagramAsset = { id: string; username: string; name?: string; profile_picture_url?: string; followers_count?: number };
+
+// Facebook Login for Business — Unified Login.
+export function authUrl(state: string) {
+  if (!config.loginConfigId) throw new Error('META_LOGIN_CONFIG_ID não configurado na Vercel.');
+  const p = new URLSearchParams({ client_id: config.appId, config_id: config.loginConfigId, redirect_uri: config.baseUrl + '/oauth/callback', response_type: 'code', state, display: 'popup', override_default_response_type: 'true', prompt: 'login' });
+  return 'https://www.facebook.com/dialog/oauth?' + p.toString();
+}
+export async function exchangeCode(code: string): Promise<{ access_token: string; token_type?: string }> {
+  const p = new URLSearchParams({ client_id: config.appId, client_secret: config.appSecret, redirect_uri: config.baseUrl + '/oauth/callback', code });
+  return call(G() + '/oauth/access_token?' + p.toString());
+}
+export async function getAssignedInstagramAccounts(token: string): Promise<InstagramAsset[]> {
+  const p = new URLSearchParams({ fields: 'id,username,name,profile_picture_url,followers_count', limit: '100' });
+  const result = await call(G() + '/me/assigned_instagram_accounts?' + p.toString(), { headers: bearer(token) });
+  return (result.data ?? []).map((a: any) => ({ id: String(a.id), username: String(a.username ?? ''), name: a.name, profile_picture_url: a.profile_picture_url, followers_count: typeof a.followers_count === 'number' ? a.followers_count : undefined })).filter((a: InstagramAsset) => a.id && a.username);
+}
+export async function getProfile(token: string, igUserId: string) {
+  const p = new URLSearchParams({ fields: 'id,username,name,profile_picture_url,followers_count' });
+  return call(G() + '/' + encodeURIComponent(igUserId) + '?' + p.toString(), { headers: bearer(token) });
+}
+export async function getUserProfile(token: string, igsid: string) {
+  const p = new URLSearchParams({ fields: 'username,name' });
+  return call(G() + '/' + encodeURIComponent(igsid) + '?' + p.toString(), { headers: bearer(token) });
+}
+export async function listMedia(token: string, igUserId: string, limit = 50) {
+  const p = new URLSearchParams({ fields: 'id,permalink,caption,timestamp', limit: String(limit) });
+  const j = await call(G() + '/' + encodeURIComponent(igUserId) + '/media?' + p.toString(), { headers: bearer(token) });
+  return (j.data ?? []) as { id: string; permalink?: string; caption?: string; timestamp?: string }[];
+}
+export async function subscribeWebhooks(token: string, igUserId: string) {
+  const p = new URLSearchParams({ subscribed_fields: 'comments,messages' });
+  return call(G() + '/' + encodeURIComponent(igUserId) + '/subscribed_apps?' + p.toString(), { method: 'POST', headers: bearer(token) });
+}
+export async function sendAudio(token: string, igUserId: string, to: { comment_id: string } | { id: string }, url: string): Promise<{ message_id?: string }> {
+  if (config.dryRun) return { message_id: 'dryrun_' + Date.now() };
+  return call(G() + '/' + encodeURIComponent(igUserId) + '/messages', { method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: to, message: { attachment: { type: 'audio', payload: { url } } } }) });
+}
