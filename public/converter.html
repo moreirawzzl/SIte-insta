@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050705">
+  <meta name="color-scheme" content="dark">
+  <title>Conversor MP4 · Paneleiro Social</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#050705;--panel:#0d110d;--panel2:#111811;--line:#243024;--text:#f2f5f0;--muted:#929d91;--green:#39ff14;--green2:#b3ff9f;--danger:#ff7777}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(ellipse at 50% -20%,#163018 0,transparent 52%),var(--bg);color:var(--text);font:15px "DM Sans",sans-serif;min-height:100vh}
+    a{color:inherit}
+    .shell{width:min(100% - 36px,1040px);margin:0 auto;padding:30px 0 64px}
+    .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:30px}
+    .brand{font:800 22px "Bricolage Grotesque",sans-serif;letter-spacing:-.8px}.brand em{color:var(--green);font-style:normal}
+    .back{color:#dce6d9;text-decoration:none;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700;font-size:13px}
+    .back:hover{border-color:var(--green);color:var(--green)}
+    .eyebrow{color:var(--green);font-size:11px;letter-spacing:2px;font-weight:700;text-transform:uppercase}
+    h1{font:800 clamp(32px,5vw,48px)/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-1.8px;margin:10px 0 12px}
+    .intro{color:var(--muted);line-height:1.65;max-width:660px;margin:0 0 26px}
+    .layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:18px;align-items:start}
+    .panel{background:linear-gradient(150deg,#111811,#0b0f0b);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 55px #0005}
+    .drop{border:1.5px dashed #3c563b;background:#0a100a;border-radius:16px;min-height:220px;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;cursor:pointer;transition:.18s}
+    .drop:hover,.drop.drag{border-color:var(--green);background:#0c180c}
+    .drop strong{display:block;font-size:16px;margin:12px 0 6px}.drop small{display:block;color:var(--muted);line-height:1.6}
+    .upload-icon{width:48px;height:48px;border-radius:15px;background:#193019;display:grid;place-items:center;color:var(--green);font-size:25px;margin:0 auto}
+    .file-info{display:none;margin-top:14px;padding:12px 14px;background:#101810;border:1px solid var(--line);border-radius:12px;align-items:center;justify-content:space-between;gap:12px}
+    .file-info.show{display:flex}.file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.file-size{color:var(--muted);font-size:12px;white-space:nowrap}
+    .options{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+    .field label{display:block;color:#c7d0c4;font-size:12px;font-weight:700;margin-bottom:8px}
+    select{width:100%;background:#080d08;color:var(--text);border:1px solid #2b3a2b;border-radius:11px;padding:12px 13px;font:inherit;outline:none}
+    select:focus{border-color:var(--green)}
+    .duration{display:none}.duration.show{display:block}
+    .btn{border:0;border-radius:12px;padding:14px 18px;font:700 14px "DM Sans",sans-serif;cursor:pointer;transition:.15s}
+    .primary{width:100%;margin-top:20px;color:#061006;background:var(--green);box-shadow:0 7px 24px #39ff1422}
+    .primary:hover{background:#6dff51;transform:translateY(-1px)}.primary:disabled{opacity:.45;cursor:not-allowed;transform:none}
+    .status{margin-top:14px;min-height:22px;color:var(--muted);font-size:13px;line-height:1.5}
+    .progress{height:6px;background:#1c261c;border-radius:20px;overflow:hidden;margin-top:10px;display:none}.progress.show{display:block}
+    .progress span{height:100%;width:0;display:block;background:var(--green);border-radius:20px;transition:width .2s}
+    .result{display:none}.result.show{display:block}
+    .result h2{font:700 18px "Bricolage Grotesque",sans-serif;margin:0 0 14px}
+    video{width:100%;max-height:420px;aspect-ratio:9/16;object-fit:contain;background:#000;border-radius:12px}
+    .download{display:block;text-align:center;margin-top:14px;text-decoration:none;background:#173217;color:var(--green2);border:1px solid #2f542f;border-radius:12px;padding:13px;font-weight:700}
+    .download:hover{background:#1d421d}
+    .hint{color:var(--muted);font-size:12px;line-height:1.65;margin:15px 0 0}
+    .features{display:grid;gap:10px;margin-top:20px}.feature{display:flex;gap:10px;align-items:flex-start;color:#bcc7b9;font-size:13px;line-height:1.5}.check{color:var(--green);font-weight:900}
+    .error{color:var(--danger)}.good{color:var(--green2)}
+    #authMessage{max-width:540px;margin:70px auto;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:16px;text-align:center}
+    @media(max-width:760px){.layout{grid-template-columns:1fr}.shell{width:min(100% - 24px,600px);padding-top:18px}.panel{padding:17px}.top{margin-bottom:24px}.options{gap:10px}.result video{max-height:520px}}
+    @media(max-width:420px){.options{grid-template-columns:1fr}.top{align-items:flex-start}.back{font-size:12px;padding:9px 10px}}
+  </style>
+</head>
+<body>
+  <div id="authMessage" hidden>Verificando acesso ao painel…</div>
+  <main class="shell" id="page" hidden>
+    <div class="top">
+      <div class="brand">Paneleiro <em>Social</em></div>
+      <a class="back" href="/">← Voltar ao painel</a>
+    </div>
+    <div class="eyebrow">Ferramenta da agência</div>
+    <h1>Conversor <span style="color:var(--green)">MP4</span></h1>
+    <p class="intro">Adicione um vídeo, áudio ou imagem e transforme em MP4. A conversão acontece no seu próprio navegador, sem enviar o arquivo para um servidor.</p>
+    <div class="layout">
+      <section class="panel">
+        <label class="drop" id="drop" for="file">
+          <span>
+            <span class="upload-icon">＋</span>
+            <strong>Solte seu arquivo aqui</strong>
+            <small>ou clique para procurar no dispositivo<br>Vídeo, áudio, imagem ou GIF · até 200 MB</small>
+          </span>
+        </label>
+        <input id="file" type="file" accept="video/*,audio/*,image/jpeg,image/png,image/webp,image/gif,.mov,.mkv,.avi,.webm,.mp4,.m4v,.3gp,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.jpg,.jpeg,.png,.webp,.bmp,.gif" hidden>
+        <div id="fileInfo" class="file-info"><span id="fileName" class="file-name"></span><span id="fileSize" class="file-size"></span></div>
+        <div class="options">
+          <div class="field">
+            <label for="aspect">Formato do vídeo</label>
+            <select id="aspect">
+              <option value="portrait">Vertical · 9:16</option>
+              <option value="landscape">Horizontal · 16:9</option>
+              <option value="square">Quadrado · 1:1</option>
+            </select>
+          </div>
+          <div class="field duration" id="durationField">
+            <label for="duration">Duração da imagem</label>
+            <select id="duration">
+              <option value="5">5 segundos</option>
+              <option value="10" selected>10 segundos</option>
+              <option value="15">15 segundos</option>
+              <option value="30">30 segundos</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn primary" id="convert" disabled>Converter para MP4</button>
+        <div class="progress" id="progress"><span id="progressBar"></span></div>
+        <div class="status" id="status" role="status">Escolha um arquivo para começar.</div>
+      </section>
+      <aside class="panel result" id="result">
+        <h2>Seu MP4 está pronto</h2>
+        <video id="preview" controls playsinline></video>
+        <a id="download" class="download" href="#" download>↓ Baixar MP4</a>
+        <p class="hint">O arquivo convertido é baixado diretamente para o seu dispositivo. A prévia abaixo permite conferir antes de baixar.</p>
+      </aside>
+      <aside class="panel" id="help">
+        <h2 style="font:700 18px 'Bricolage Grotesque',sans-serif;margin:0 0 14px">O que você pode converter</h2>
+        <div class="features">
+          <div class="feature"><span class="check">✓</span><span><b>Vídeos:</b> MOV, MKV, AVI, WEBM e outros formatos de vídeo.</span></div>
+          <div class="feature"><span class="check">✓</span><span><b>Áudios:</b> MP3, M4A, WAV, AAC, FLAC e OGG. O MP4 será gerado com fundo escuro e visualizador de áudio.</span></div>
+          <div class="feature"><span class="check">✓</span><span><b>Imagens:</b> JPG, PNG e WEBP. A imagem vira um vídeo com a duração escolhida.</span></div>
+          <div class="feature"><span class="check">✓</span><span><b>GIFs:</b> a animação é preservada no vídeo MP4.</span></div>
+        </div>
+        <p class="hint">PDF, Word, ZIP e documentos não são arquivos de mídia e não entram nesta conversão. Na primeira utilização, o navegador baixa o motor FFmpeg (cerca de 31 MB). Arquivos grandes podem exigir bastante memória; prefira usar no computador.</p>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="/converter.js"></script>
+</body>
+</html>
