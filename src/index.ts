@@ -27,7 +27,7 @@ app.get('/oauth/callback',requireAuth,async(req,res)=>{
    const prof=await meta.getProfile(token,asset.id),igId=String(prof.id??asset.id);
    await run("INSERT INTO accounts(ig_user_id,username,name,picture_url,token_enc,token_expires_at,token_refreshed_at,status,active,followers,created_at) VALUES($1,$2,$3,$4,$5,NULL,NULL,'connected',1,$6,$7) ON CONFLICT(ig_user_id) DO UPDATE SET username=EXCLUDED.username,name=EXCLUDED.name,picture_url=EXCLUDED.picture_url,token_enc=EXCLUDED.token_enc,token_expires_at=NULL,token_refreshed_at=NULL,status='connected',active=1,followers=EXCLUDED.followers",[igId,prof.username??asset.username,prof.name??asset.name??null,prof.profile_picture_url??asset.profile_picture_url??null,encrypt(token),prof.followers_count??asset.followers_count??null,now()]);
    const acc=(await one('SELECT id FROM accounts WHERE ig_user_id=$1',[igId]))!;
-   try{await meta.subscribeWebhooks(token,igId);await log(acc.id,'info','webhooks_assinados','comments, messages');}catch(e:any){await log(acc.id,'warn','webhooks_falha',e.message);}
+   await log(acc.id,'info','conta_autorizada','Ativo empresarial compartilhado pelo Login Unificado.');
    await enqueue('sync',{accountId:acc.id},'sync-connect:'+acc.id+':'+Date.now());
    await log(acc.id,'info','conta_conectada','@'+(prof.username??asset.username));
   }
