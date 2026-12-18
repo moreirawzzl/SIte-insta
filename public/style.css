@@ -54,7 +54,7 @@ button,.btn,#nav a,.linklike{ -webkit-tap-highlight-color:transparent }
 input[type=search],input[type=email],input[type=url],input[type=tel],input[type=date]{background:var(--bg);border:1px solid #2c2c28;border-radius:8px;padding:10px 12px;width:100%;min-height:44px}
 select,button,.btn{min-height:42px}
 textarea{font-size:16px}
-dialog{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain}
+dialog{max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain}
 #toast{max-width:min(520px,calc(100vw - 28px));overflow-wrap:anywhere}
 
 @media(max-width:650px){
@@ -121,8 +121,8 @@ dialog{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contai
  
  /* On phones, show the conversation list first and open the chat as a separate screen. */
  .inbox-layout{display:block;width:100%;height:auto;min-height:0;max-height:none}
- .inbox-sidebar{width:100%;height:calc(100dvh - 210px);min-height:300px;max-height:none;border-radius:10px}
- .chat-panel{display:none;width:100%;height:calc(100dvh - 210px);min-height:360px;max-height:none;border-radius:10px}
+ .inbox-sidebar{width:100%;height:calc(100vh - 210px);min-height:300px;max-height:none;border-radius:10px}
+ .chat-panel{display:none;width:100%;height:calc(100vh - 210px);min-height:360px;max-height:none;border-radius:10px}
  .inbox-layout.mobile-chat-open .inbox-sidebar{display:none}
  .inbox-layout.mobile-chat-open .chat-panel{display:flex}
  .inbox-sidebar-head{padding:13px 12px 10px}
@@ -181,6 +181,6 @@ dialog{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contai
 @supports(height:100dvh){
  @media(max-width:650px){
   .inbox-sidebar{height:calc(100dvh - 210px)}
-  .chat-panel,.inbox-layout.mobile-chat-open .chat-panel{height:calc(100dvh - 210px)}
+  .chat-panel,.inbox-layout.mobile-chat-open .chat-panel{height:calc(100vh - 210px)}
  }
 }
