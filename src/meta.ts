@@ -80,7 +80,7 @@ export async function sendText(pageToken: string, pageId: string, recipientId: s
   return call(G() + '/' + encodeURIComponent(pageId) + '/messages', {
     method: 'POST',
     headers: { ...bearer(pageToken), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
+    body: JSON.stringify({ recipient: { id: recipientId }, messaging_type: 'RESPONSE', message: { text } }),
   });
 }
 
