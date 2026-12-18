@@ -46,10 +46,7 @@ export async function listMedia(token: string, igUserId: string, limit = 50) {
   const j = await call(G() + '/' + encodeURIComponent(igUserId) + '/media?' + p.toString(), { headers: bearer(token) });
   return (j.data ?? []) as { id: string; permalink?: string; caption?: string; timestamp?: string }[];
 }
-export async function subscribeWebhooks(token: string, igUserId: string) {
-  const p = new URLSearchParams({ subscribed_fields: 'comments,messages' });
-  return call(G() + '/' + encodeURIComponent(igUserId) + '/subscribed_apps?' + p.toString(), { method: 'POST', headers: bearer(token) });
-}
+
 export async function sendAudio(token: string, igUserId: string, to: { comment_id: string } | { id: string }, url: string): Promise<{ message_id?: string }> {
   if (config.dryRun) return { message_id: 'dryrun_' + Date.now() };
   return call(G() + '/' + encodeURIComponent(igUserId) + '/messages', { method: 'POST', headers: { ...bearer(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ recipient: to, message: { attachment: { type: 'audio', payload: { url } } } }) });
