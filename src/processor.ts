@@ -46,6 +46,7 @@ export async function processSeen(p:SeenJob){
   const target=await one('SELECT id FROM messages WHERE lead_id=$1 AND direction=\'out\' AND mid=$2',[lead.id,p.mid]);
   if(target)changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND id<=$3",[seenAt,lead.id,target.id]);
   else if(p.watermark)changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND created_at<=$3",[seenAt,lead.id,eventSeconds(p.watermark)]);
+  else changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND created_at<=$3",[seenAt,lead.id,seenAt]);
  }else if(p.watermark){
   changed=await run("UPDATE messages SET seen_at=COALESCE(seen_at,$1),status=CASE WHEN status IN ('sent','delivered') THEN 'seen' ELSE status END WHERE lead_id=$2 AND direction='out' AND created_at<=$3",[seenAt,lead.id,eventSeconds(p.watermark)]);
  }else{
