@@ -29,3 +29,18 @@ test('classifica anexos recebidos e ignora ecos da própria conta',()=>{
  assert.equal(jobs[0].payload.kind,'image');
  assert.equal(jobs[0].payload.senderId,'U1');
 });
+
+test('extrai DMs do formato oficial entry.changes[].field messages',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG_ACCOUNT',changes:[{field:'messages',value:{sender:{id:'CUSTOMER'},recipient:{id:'IG_ACCOUNT'},timestamp:1797557000000,message:{mid:'change-mid-1',text:'olá'}}}]}]});
+ assert.equal(jobs.length,1);
+ assert.equal(jobs[0].type,'message');
+ assert.equal(jobs[0].payload.igId,'IG_ACCOUNT');
+ assert.equal(jobs[0].payload.senderId,'CUSTOMER');
+ assert.equal(jobs[0].payload.mid,'change-mid-1');
+ assert.equal(jobs[0].payload.text,'olá');
+ assert.equal(jobs[0].payload.timestamp,1797557000000);
+});
+test('ignora eventos messages marcados como is_self',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG_ACCOUNT',changes:[{field:'messages',value:{sender:{id:'IG_ACCOUNT'},timestamp:1797557000,is_self:true,message:{mid:'self-mid',text:'resposta da conta'}}}]}]});
+ assert.deepEqual(jobs,[]);
+});
