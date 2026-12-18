@@ -21,7 +21,7 @@ export function summarizeWebhook(body: any) {
   const entries = Array.isArray(body?.entry) ? body.entry : [];
   const messaging = entries.flatMap((entry: any) => Array.isArray(entry?.messaging) ? entry.messaging : []);
   const messageEvents = messaging.filter((item: any) => item?.message);
-  const seenEvents = messaging.filter((item: any) => item?.read);
+  const seenEvents = messaging.filter((item: any) => item?.read).length + changes.filter((change: any) => change?.field === 'messaging_seen').length;
   const changes = entries.flatMap((entry: any) => Array.isArray(entry?.changes) ? entry.changes : []);
   const messageChanges = changes.filter((change: any) => change?.field === 'messages' && change?.value?.message);
   const allMessageEvents = [...messageEvents, ...messageChanges.map((change: any) => ({ message: change.value.message, sender: change.value.sender, timestamp: change.value.timestamp, is_self: change.value.is_self }))];
@@ -37,7 +37,7 @@ export function summarizeWebhook(body: any) {
     messagesWithoutMid: allMessageEvents.filter((item: any) => !item.message?.mid).length,
     echoMessages: allMessageEvents.filter((item: any) => item.message?.is_echo === true || item.is_self === true).length,
     messagesWithoutSender: allMessageEvents.filter((item: any) => !item.sender?.id).length,
-    seenEvents: seenEvents.length,
+    seenEvents,
     commentChanges: changes.filter((change: any) => change?.field === 'comments').length,
     changeFields,
     sampleWrapper: Boolean(body?.sample),
@@ -84,11 +84,17 @@ export function extractJobs(body: any): JobSpec[] {
         // Instagram's messages webhook uses entry.changes[].value, not only entry.messaging[].
         addMessage(igId, String(v.sender?.id ?? ''), v.message, Number(v.timestamp ?? entry.time ?? 0) || undefined, Boolean(v.is_self));
       } else if (ch.field === 'messaging_seen') {
-        addSeen(igId, String(v.sender?.id ?? ''), v.read ?? v, Number(v.timestamp ?? entry.time ?? 0) || undefined);
+        const senderId = String(v.sender?.id ?? ''), recipientId = String(v.recipient?.id ?? '');
+        const readerId = senderId && senderId !== igId ? senderId : recipientId && recipientId !== igId ? recipientId : senderId;
+        addSeen(igId, readerId, v.read ?? v, Number(v.timestamp ?? entry.time ?? 0) || undefined);
       }
     }
     for (const m of entry.messaging ?? []) {
-      if (m?.read && m?.sender?.id) addSeen(igId, String(m.sender.id), m.read, Number(m.timestamp ?? entry.time ?? 0) || undefined);
+      if (m?.read) {
+        const senderId = String(m.sender?.id ?? ''), recipientId = String(m.recipient?.id ?? '');
+        const readerId = senderId && senderId !== igId ? senderId : recipientId && recipientId !== igId ? recipientId : senderId;
+        addSeen(igId, readerId, m.read, Number(m.timestamp ?? entry.time ?? 0) || undefined);
+      }
       addMessage(igId, String(m.sender?.id ?? ''), m.message, Number(m.timestamp ?? entry.time ?? 0) || undefined, Boolean(m.is_self));
     }
   }
