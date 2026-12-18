@@ -1,6 +1,6 @@
 import 'express-async-errors';
 import {Router} from 'express';import multer from 'multer';import crypto from 'node:crypto';import path from 'node:path';
-import {one,query,run,count,now,log,getSettings,saveSettings} from './db.js';import {config} from './config.js';import {parseList} from './matcher.js';import {ALL_STATUSES} from './scoring.js';import {enqueue} from './queue.js';import {refreshLead} from './processor.js';import {saveAudio,deleteAudio,audioUrl} from './storage.js';import {csrfGuard,requireAuth,loginRateLimit,registerLoginFailure,checkPassword,startSession,endSession,isAuthed} from './auth.js';
+import {one,query,run,count,now,log,getSettings,saveSettings} from './db.js';import {decrypt} from './crypto.js';import * as meta from './meta.js';import {config} from './config.js';import {parseList} from './matcher.js';import {ALL_STATUSES} from './scoring.js';import {enqueue} from './queue.js';import {refreshLead} from './processor.js';import {saveAudio,deleteAudio,audioUrl} from './storage.js';import {csrfGuard,requireAuth,loginRateLimit,registerLoginFailure,checkPassword,startSession,endSession,isAuthed} from './auth.js';
 export const api=Router();api.use(csrfGuard);
 api.post('/login',loginRateLimit,async(req,res)=>{if(checkPassword(String(req.body?.password??''))){startSession(res);return res.json({ok:true});}await registerLoginFailure(req.ip??'x');res.status(401).json({error:'Senha incorreta.'});});
 api.post('/logout',(_req,res)=>{endSession(res);res.json({ok:true});});api.get('/me',(req,res)=>res.json({authed:isAuthed(req)}));api.use(requireAuth);
@@ -22,6 +22,69 @@ api.post('/automations/:id/toggle',async(req,res)=>{await run('UPDATE automation
 api.delete('/automations/:id',async(req,res)=>{await run('UPDATE comments SET automation_id=NULL WHERE automation_id=$1',[req.params.id]);await run('UPDATE messages SET automation_id=NULL WHERE automation_id=$1',[req.params.id]);await run('DELETE FROM automations WHERE id=$1',[req.params.id]);res.json({ok:true});});
 api.get('/leads',async(req,res)=>{const acc=accountParam(req),where:string[]=[],p:any[]=[];if(acc){p.push(acc);where.push(`l.account_id=$${p.length}`);}if(req.query.status){p.push(String(req.query.status));where.push(`l.status=$${p.length}`);}if(req.query.q){p.push(`%${req.query.q}%`);where.push(`(l.username ILIKE $${p.length} OR l.notes ILIKE $${p.length})`);}const order=req.query.sort==='score'?'l.score DESC,l.last_at DESC':'l.last_at DESC';res.json(await query(`SELECT l.*,a.username account_username FROM leads l JOIN accounts a ON a.id=l.account_id ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY ${order} LIMIT 500`,p));});
 api.patch('/leads/:id',async(req,res)=>{const {status,notes}=req.body??{};if(status!==undefined){if(!ALL_STATUSES.includes(status))return res.status(400).json({error:'Status inválido.'});await run('UPDATE leads SET status=$1 WHERE id=$2',[status,req.params.id]);}if(notes!==undefined)await run('UPDATE leads SET notes=$1 WHERE id=$2',[String(notes).slice(0,2000),req.params.id]);await refreshLead(Number(req.params.id));res.json({ok:true});});
+
+api.get('/conversations',async(req,res)=>{
+ const acc=accountParam(req);
+ const rows=await query(`SELECT l.id AS lead_id,l.account_id,l.ig_scoped_id,l.username AS lead_username,a.username AS account_username,
+  last_message.id AS last_message_id,last_message.direction AS last_direction,last_message.kind AS last_message_kind,
+  last_message.text AS last_message_text,last_message.status AS last_message_status,last_message.error AS last_message_error,
+  last_message.created_at AS last_message_at,last_message.read_at AS last_message_read_at,last_message.seen_at AS last_message_seen_at,
+  (SELECT COUNT(*)::int FROM messages mi WHERE mi.lead_id=l.id AND mi.account_id=l.account_id AND mi.direction='in' AND mi.read_at IS NULL) AS unread_count,
+  (SELECT MAX(mi.created_at) FROM messages mi WHERE mi.lead_id=l.id AND mi.account_id=l.account_id AND mi.direction='in') AS last_inbound_at,
+  (SELECT MAX(mo.created_at) FROM messages mo WHERE mo.lead_id=l.id AND mo.account_id=l.account_id AND mo.direction='out') AS last_outbound_at
+ FROM leads l JOIN accounts a ON a.id=l.account_id
+ JOIN LATERAL (SELECT m.id,m.direction,m.kind,m.text,m.status,m.error,m.created_at,m.read_at,m.seen_at FROM messages m WHERE m.lead_id=l.id AND m.account_id=l.account_id ORDER BY m.created_at DESC,m.id DESC LIMIT 1) last_message ON TRUE
+ ${acc?'WHERE l.account_id=$1':''}
+ ORDER BY last_message.created_at DESC,last_message.id DESC LIMIT 250`,acc?[acc]:[]);
+ res.json(rows);
+});
+api.get('/conversations/:leadId/messages',async(req,res)=>{
+ const leadId=Number(req.params.leadId);
+ if(!Number.isSafeInteger(leadId)||leadId<1)return res.status(400).json({error:'Conversa inválida.'});
+ const lead=await one('SELECT id FROM leads WHERE id=$1',[leadId]);
+ if(!lead)return res.status(404).json({error:'Conversa não encontrada.'});
+ const rows=await query('SELECT id,lead_id,direction,kind,mid,text,status,error,created_at,read_at,delivered_at,seen_at FROM messages WHERE lead_id=$1 ORDER BY created_at DESC,id DESC LIMIT 200',[leadId]);
+ res.json(rows.reverse());
+});
+api.post('/conversations/:leadId/read',async(req,res)=>{
+ const leadId=Number(req.params.leadId);
+ if(!Number.isSafeInteger(leadId)||leadId<1)return res.status(400).json({error:'Conversa inválida.'});
+ const target=await one('SELECT l.id,l.ig_scoped_id,a.id account_id,a.ig_user_id,a.token_enc FROM leads l JOIN accounts a ON a.id=l.account_id WHERE l.id=$1',[leadId]);
+ if(!target)return res.status(404).json({error:'Conversa não encontrada.'});
+ const marked=await run("UPDATE messages SET read_at=$1,status=CASE WHEN status='received' THEN 'read' ELSE status END WHERE lead_id=$2 AND account_id=$3 AND direction='in' AND read_at IS NULL",[now(),leadId,target.account_id]);
+ let platformSeen=false;
+ if(marked&&target.token_enc){
+  try{await meta.markSeen(decrypt(target.token_enc),target.ig_user_id,target.ig_scoped_id);platformSeen=true;}
+  catch(e:any){await log(target.account_id,'warn','mark_seen_falhou',`lead_id=${leadId}; ${String(e?.message??'erro').slice(0,240)}`);}
+ }
+ res.json({ok:true,marked,platformSeen});
+});
+api.post('/conversations/:leadId/reply',async(req,res)=>{
+ const leadId=Number(req.params.leadId),text=String(req.body?.text??'').trim();
+ if(!Number.isSafeInteger(leadId)||leadId<1)return res.status(400).json({error:'Conversa inválida.'});
+ if(!text)return res.status(400).json({error:'Digite uma mensagem antes de enviar.'});
+ if(text.length>1000||Buffer.byteLength(text,'utf8')>1000)return res.status(400).json({error:'A mensagem deve ter no máximo 1.000 caracteres/bytes.'});
+ const target=await one('SELECT l.id,l.ig_scoped_id,l.username,a.id account_id,a.ig_user_id,a.token_enc,a.status account_status FROM leads l JOIN accounts a ON a.id=l.account_id WHERE l.id=$1',[leadId]);
+ if(!target)return res.status(404).json({error:'Conversa não encontrada.'});
+ if(target.account_status!=='connected'||!target.token_enc)return res.status(409).json({error:'A conta do Instagram não está conectada. Reconecte-a antes de responder.'});
+ const lastInbound=await one("SELECT created_at FROM messages WHERE lead_id=$1 AND direction='in' ORDER BY created_at DESC,id DESC LIMIT 1",[leadId]);
+ if(!lastInbound||Number(lastInbound.created_at)<now()-24*60*60)return res.status(409).json({error:'A janela padrão de resposta de 24 horas do Instagram expirou. Aguarde uma nova mensagem da pessoa antes de responder.'});
+ const reserved=await one("INSERT INTO messages(account_id,lead_id,direction,kind,text,status,created_at) VALUES($1,$2,'out','text',$3,'pending',$4) RETURNING id",[target.account_id,leadId,text,now()]);
+ try{
+  const sent=await meta.sendText(decrypt(target.token_enc),target.ig_user_id,target.ig_scoped_id,text);
+  if(!sent.message_id)throw new Error('A Meta não retornou o ID da mensagem enviada.');
+  await run("UPDATE messages SET status='sent',mid=$1 WHERE id=$2",[sent.message_id,reserved.id]);
+  await run('UPDATE leads SET last_at=$1 WHERE id=$2',[now(),leadId]);
+  await log(target.account_id,'info','resposta_manual_enviada',`lead_id=${leadId}; message_id=${sent.message_id}`);
+  const message=await one('SELECT id,lead_id,direction,kind,mid,text,status,error,created_at,read_at,delivered_at,seen_at FROM messages WHERE id=$1',[reserved.id]);
+  return res.json({ok:true,message});
+ }catch(e:any){
+  const detail=String(e?.message??'Falha ao enviar mensagem.').slice(0,500);
+  await run("UPDATE messages SET status='failed',error=$1 WHERE id=$2",[detail,reserved.id]);
+  await log(target.account_id,'error','resposta_manual_falhou',`lead_id=${leadId}; ${detail}`);
+  return res.status(502).json({error:`A Meta recusou o envio: ${detail}`});
+ }
+});
 api.get('/messages',async(req,res)=>{const acc=accountParam(req);res.json(await query(`SELECT m.*,l.username lead_username,a.username account_username FROM messages m LEFT JOIN leads l ON l.id=m.lead_id JOIN accounts a ON a.id=m.account_id ${acc?'WHERE m.account_id=$1':''} ORDER BY m.id DESC LIMIT 200`,acc?[acc]:[]));});
 api.get('/logs',async(req,res)=>{const acc=accountParam(req);res.json(await query(`SELECT * FROM logs ${acc?'WHERE account_id=$1 OR account_id IS NULL':''} ORDER BY id DESC LIMIT 100`,acc?[acc]:[]));});
 api.get('/settings',async(_req,res)=>res.json({...await getSettings(),webhookUrl:`${config.baseUrl}/webhooks/instagram`,redirectUri:`${config.baseUrl}/oauth/callback`,webhookVerifyToken:config.verifyToken,dryRun:config.dryRun}));
