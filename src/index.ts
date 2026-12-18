@@ -40,6 +40,7 @@ app.get('/oauth/callback',requireAuth,async(req,res)=>{
   back();
  }catch(e:any){await log(null,'error','oauth_falhou',e.message);back('Não foi possível conectar: '+e.message);}
 });
+app.use('/vendor/ffmpeg',express.static(path.join(process.cwd(),'node_modules/@ffmpeg/ffmpeg/dist/esm'),{maxAge:'1d',immutable:true,index:false}));
 app.use(express.static(path.join(process.cwd(),'public')));if(!useSupabaseStorage)app.use('/media',express.static(config.localAudioDir,{index:false,dotfiles:'deny'}));
 app.use((err:any,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{if(err?.code==='LIMIT_FILE_SIZE')return res.status(413).json({error:'Arquivo acima de 4 MB.'});console.error(err);res.status(500).json({error:'Erro interno. Veja o registro de execução.'});});
 export default app;
