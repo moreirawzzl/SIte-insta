@@ -15,3 +15,17 @@ test('ignora mensagens sem sender em vez de criar remetente undefined',()=>{
  const jobs=extractJobs({object:'instagram',entry:[{id:'IG1',messaging:[{message:{mid:'m1',text:'oi'}}]}]});
  assert.deepEqual(jobs,[]);
 });
+
+test('extrai confirmação de visualização em messaging e changes',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG1',messaging:[{sender:{id:'U1'},timestamp:1797557000000,read:{mid:'out-1'}}],changes:[{field:'messaging_seen',value:{sender:{id:'U2'},timestamp:1797557000,read:{mid:'out-2'}}}]}]});
+ assert.deepEqual(jobs.map(x=>x.type),['seen','seen']);
+ assert.equal(jobs[0].payload.senderId,'U1');
+ assert.equal(jobs[0].payload.mid,'out-1');
+ assert.equal(jobs[1].payload.mid,'out-2');
+});
+test('classifica anexos recebidos e ignora ecos da própria conta',()=>{
+ const jobs=extractJobs({object:'instagram',entry:[{id:'IG1',messaging:[{sender:{id:'U1'},timestamp:1797557000,message:{mid:'img-1',attachments:[{type:'image'}]}},{sender:{id:'IG1'},message:{mid:'echo-1',text:'resposta',is_echo:true}},{sender:{id:'IG1'},is_self:true,message:{mid:'echo-2',text:'resposta'}}]}]});
+ assert.equal(jobs.length,1);
+ assert.equal(jobs[0].payload.kind,'image');
+ assert.equal(jobs[0].payload.senderId,'U1');
+});
