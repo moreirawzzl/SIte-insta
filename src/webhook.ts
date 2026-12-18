@@ -21,8 +21,8 @@ export function summarizeWebhook(body: any) {
   const entries = Array.isArray(body?.entry) ? body.entry : [];
   const messaging = entries.flatMap((entry: any) => Array.isArray(entry?.messaging) ? entry.messaging : []);
   const messageEvents = messaging.filter((item: any) => item?.message);
-  const seenEvents = messaging.filter((item: any) => item?.read).length + changes.filter((change: any) => change?.field === 'messaging_seen').length;
   const changes = entries.flatMap((entry: any) => Array.isArray(entry?.changes) ? entry.changes : []);
+  const seenEvents = messaging.filter((item: any) => item?.read).length + changes.filter((change: any) => change?.field === 'messaging_seen').length;
   const messageChanges = changes.filter((change: any) => change?.field === 'messages' && change?.value?.message);
   const allMessageEvents = [...messageEvents, ...messageChanges.map((change: any) => ({ message: change.value.message, sender: change.value.sender, timestamp: change.value.timestamp, is_self: change.value.is_self }))];
   const changeFields = [...new Set(changes.map((change: any) => String(change?.field ?? 'unknown')))].slice(0, 8);
