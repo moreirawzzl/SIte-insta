@@ -8,7 +8,7 @@ const q=()=>filter?'?account='+filter:'';
 $('#loginForm').onsubmit=async e=>{e.preventDefault();try{await api('/login',{method:'POST',body:{password:$('#pw').value}});boot();}catch(x){$('#loginErr').textContent=x.message;}};
 $('#logout').onclick=async()=>{await api('/logout',{method:'POST'});login();};
 
-let inboxTimer=null,activeConversationId=null,inboxRows=[],threadSignature='';
+let inboxTimer=null,inboxRefreshing=false,activeConversationId=null,inboxRows=[],threadSignature='';
 function stopInbox(){if(inboxTimer){clearInterval(inboxTimer);inboxTimer=null;}activeConversationId=null;threadSignature='';}
 function shortTime(value){if(!value)return '';const d=new Date(Number(value)*1000);return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
 function readableMessage(m){if(m.text)return m.text;const labels={audio:'Áudio',image:'Imagem',video:'Vídeo',sticker:'Figurinha',attachment:'Anexo',file:'Arquivo'};return labels[m.kind]||'Mensagem recebida';}
@@ -55,23 +55,24 @@ async function openConversation(id){
  if(!c){if(head)head.innerHTML='<span class="empty">Conversa não encontrada.</span>';return;}
  if(head)head.innerHTML=`<div><b>@${esc(c.lead_username||c.ig_scoped_id)}</b><small>Instagram conectado: @${esc(c.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(c))}</span>`;
  try{
-  if(Number(c.unread_count)>0)await api('/conversations/'+activeConversationId+'/read',{method:'POST'});
+  if(Number(c.unread_count)>0){await api('/conversations/'+activeConversationId+'/read',{method:'POST'});c.unread_count=0;drawConversationList();}
   await loadConversationThread(activeConversationId,true);
  }catch(e){toast(e.message);}
 }
 async function refreshInbox(){
- if(!location.hash.replace('#/','').startsWith('conversas'))return;
+ if(inboxRefreshing||!location.hash.replace('#/','').startsWith('conversas'))return;
+ inboxRefreshing=true;
  try{
   inboxRows=await api('/conversations'+q());
   drawConversationList();
   if(!activeConversationId&&inboxRows.length){await openConversation(inboxRows[0].lead_id);return;}
   const active=inboxRows.find(c=>Number(c.lead_id)===Number(activeConversationId));
   if(active){
-   if(Number(active.unread_count)>0)await api('/conversations/'+activeConversationId+'/read',{method:'POST'});
+   if(Number(active.unread_count)>0){await api('/conversations/'+activeConversationId+'/read',{method:'POST'});active.unread_count=0;drawConversationList();}
    const head=$('#chatHeader');if(head)head.innerHTML=`<div><b>@${esc(active.lead_username||active.ig_scoped_id)}</b><small>Instagram conectado: @${esc(active.account_username||'conta')}</small></div><span class="conversation-state">${esc(conversationState(active))}</span>`;
    await loadConversationThread(activeConversationId,false);
   }else if(activeConversationId){activeConversationId=null;threadSignature='';$('#chatHeader').innerHTML='<span class="empty">Selecione uma conversa.</span>';$('#chatMessages').innerHTML='';}
- }catch(e){const el=$('#conversationList');if(el&&!el.innerHTML)el.innerHTML='<div class="empty">Falha ao atualizar conversas.</div>';console.warn('Inbox refresh:',e.message);}
+ }catch(e){const el=$('#conversationList');if(el&&!el.innerHTML)el.innerHTML='<div class="empty">Falha ao atualizar conversas.</div>';console.warn('Inbox refresh:',e.message);}finally{inboxRefreshing=false;}
 }
 async function renderInbox(v){
  stopInbox();v.innerHTML=`<div class="inbox-layout">
